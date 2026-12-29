@@ -144,7 +144,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { state ->
                     val updatedDevices = state.devices.map { device ->
                         if (device.ip == ip) {
-                            device.copy(openPorts = foundPorts)
+                            val updatedVendor = com.netdiscover.mobile.network.VendorInference.inferVendor(
+                                existingVendor = device.vendor,
+                                macAddress = device.macAddress,
+                                hostname = device.hostname,
+                                mdnsServices = device.mdnsServices,
+                                ssdpInfo = device.ssdpInfo,
+                                openPorts = foundPorts
+                            )
+                            device.copy(openPorts = foundPorts, vendor = updatedVendor)
                         } else {
                             device
                         }

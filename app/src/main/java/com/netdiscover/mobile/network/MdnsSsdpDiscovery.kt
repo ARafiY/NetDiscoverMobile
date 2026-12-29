@@ -6,6 +6,9 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import com.netdiscover.mobile.model.SsdpDeviceInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
@@ -91,7 +94,26 @@ class MdnsSsdpDiscovery(private val context: Context) {
                 }
             }
 
-            results
+            // Fetch UPnP XML device description in parallel for discovered Location URLs
+            val enriched = coroutineScope {
+                results.entries.map { (ip, info) ->
+                    async {
+                        val xml = info.location?.let { UpnpXmlFetcher.fetch(it) }
+                        if (xml != null) {
+                            ip to info.copy(
+                                friendlyName = xml.friendlyName,
+                                manufacturer = xml.manufacturer,
+                                modelName = xml.modelName,
+                                modelNumber = xml.modelNumber
+                            )
+                        } else {
+                            ip to info
+                        }
+                    }
+                }.awaitAll().toMap()
+            }
+
+            enriched
         }
 
     /**

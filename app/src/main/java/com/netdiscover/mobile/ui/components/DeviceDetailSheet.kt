@@ -112,8 +112,8 @@ fun DeviceDetailSheet(
                 value = device.macAddress ?: "Erişilemedi (Android 10+ root'suz kısıt)"
             )
             DetailRow(
-                label = "Üretici (OUI)",
-                value = device.vendor ?: if (device.macAddress == null) "MAC olmadan tespit edilemez" else "Bilinmiyor"
+                label = "Üretici (OUI / Akıllı Tahmin)",
+                value = device.vendor ?: "Bilinmiyor"
             )
             DetailRow(
                 label = "Keşif Yöntemleri",
@@ -150,6 +150,10 @@ fun DeviceDetailSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = AccentAmber
                 )
+                ssdp.friendlyName?.let { DetailRow("Cihaz Adı (XML)", it) }
+                ssdp.manufacturer?.let { DetailRow("Üretici (XML)", it) }
+                ssdp.modelName?.let { DetailRow("Model (XML)", it) }
+                ssdp.modelNumber?.let { DetailRow("Model No (XML)", it) }
                 ssdp.server?.let { DetailRow("Server", it) }
                 ssdp.searchTarget?.let { DetailRow("ST", it) }
                 ssdp.location?.let { DetailRow("Location", it) }

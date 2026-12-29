@@ -40,7 +40,19 @@ class HostDiscoveryEngine(context: Context) {
         var arpRestricted = false
 
         fun snapshotSorted(): List<DiscoveredDevice> {
-            return devicesMap.values.sortedBy { SubnetCalculator.ipToUnsignedLong(it.ip) }
+            return devicesMap.values
+                .map { device ->
+                    val inferredVendor = VendorInference.inferVendor(
+                        existingVendor = device.vendor,
+                        macAddress = device.macAddress,
+                        hostname = device.hostname,
+                        mdnsServices = device.mdnsServices,
+                        ssdpInfo = device.ssdpInfo,
+                        openPorts = device.openPorts
+                    )
+                    if (inferredVendor != device.vendor) device.copy(vendor = inferredVendor) else device
+                }
+                .sortedBy { SubnetCalculator.ipToUnsignedLong(it.ip) }
         }
 
         // Seed local device immediately if it falls inside the scanned network
@@ -57,7 +69,7 @@ class HostDiscoveryEngine(context: Context) {
         }
 
         coroutineScope {
-            // 1. Run SSDP (UPnP) discovery in parallel
+            // 1. Run SSDP (UPnP + XML) discovery in parallel
             val ssdpJob = launch(Dispatchers.IO) {
                 val ssdpDevices = mdnsSsdpDiscovery.discoverSsdp()
                 var changed = false
@@ -69,6 +81,7 @@ class HostDiscoveryEngine(context: Context) {
                             isLocalDevice = ip == networkInfo.localIp
                         )
                         base.copy(
+                            hostname = base.hostname ?: info.friendlyName,
                             ssdpInfo = info,
                             discoveryMethods = base.discoveryMethods + DiscoveryMethod.SSDP
                         )
@@ -142,7 +155,32 @@ class HostDiscoveryEngine(context: Context) {
             ssdpJob.join()
             mdnsJob.join()
 
-            // 4. Read ARP / neighbor cache after sweep (best-effort on non-root Android)
+            // 4. Query NetBIOS (UDP 137) on discovered hosts to resolve MAC & computer name without root
+            val netbiosSemaphore = Semaphore(16)
+            val discoveredIps = devicesMap.keys.filter { it != networkInfo.localIp }
+            val netbiosJobs = discoveredIps.map { ip ->
+                async(Dispatchers.IO) {
+                    netbiosSemaphore.withPermit {
+                        val nbInfo = NetBiosResolver.query(ip)
+                        if (nbInfo != null) {
+                            devicesMap.compute(ip) { _, existing ->
+                                val base = existing ?: return@compute null
+                                val mac = base.macAddress ?: nbInfo.macAddress
+                                val vendor = base.vendor ?: OuiVendorLookup.lookupVendor(mac)
+                                base.copy(
+                                    hostname = base.hostname ?: nbInfo.deviceName,
+                                    macAddress = mac,
+                                    vendor = vendor,
+                                    discoveryMethods = base.discoveryMethods + DiscoveryMethod.NETBIOS
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            netbiosJobs.awaitAll()
+
+            // 5. Read ARP / neighbor cache after sweep (best-effort on non-root Android)
             val arpResult = withContext(Dispatchers.IO) {
                 ArpAndMacResolver.readArpTable()
             }

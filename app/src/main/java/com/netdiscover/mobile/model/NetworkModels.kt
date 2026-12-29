@@ -4,6 +4,7 @@ enum class DiscoveryMethod(val label: String) {
     ICMP("ICMP"),
     TCP("TCP"),
     ARP("ARP"),
+    NETBIOS("NetBIOS"),
     MDNS("mDNS"),
     SSDP("UPnP/SSDP"),
     LOCAL("Yerel")
@@ -19,7 +20,11 @@ data class SsdpDeviceInfo(
     val server: String? = null,
     val searchTarget: String? = null,
     val location: String? = null,
-    val usn: String? = null
+    val usn: String? = null,
+    val friendlyName: String? = null,
+    val manufacturer: String? = null,
+    val modelName: String? = null,
+    val modelNumber: String? = null
 )
 
 data class DiscoveredDevice(
